@@ -2,8 +2,10 @@ use crate::{
     io::{Seek, Write},
     BinResult, BinWrite, Endian,
 };
-#[cfg(not(feature = "std"))]
+#[cfg(all(not(feature = "std"), not(feature = "heapless")))]
 use alloc::{boxed::Box, vec::Vec};
+#[cfg(all(not(feature = "std"), feature = "heapless"))]
+use heapless::Vec;
 use core::{
     any::Any,
     marker::PhantomData,
@@ -120,6 +122,7 @@ where
     }
 }
 
+#[cfg(not(feature = "heapless"))]
 impl<T> BinWrite for Vec<T>
 where
     T: BinWrite + 'static,
@@ -147,6 +150,34 @@ where
     }
 }
 
+#[cfg(feature = "heapless")]
+impl<T, const N: usize> BinWrite for Vec<T, N>
+where
+    T: BinWrite + 'static,
+    for<'a> T::Args<'a>: Clone,
+{
+    type Args<'a> = T::Args<'a>;
+
+    fn write_options<W: Write + Seek>(
+        &self,
+        writer: &mut W,
+        endian: Endian,
+        args: Self::Args<'_>,
+    ) -> BinResult<()> {
+        if let Some(this) = <dyn Any>::downcast_ref::<Vec<u8, N>>(self) {
+            writer.write_all(this)?;
+        } else if let Some(this) = <dyn Any>::downcast_ref::<Vec<i8, N>>(self) {
+            writer.write_all(bytemuck::cast_slice(this.as_slice()))?;
+        } else {
+            for item in self {
+                T::write_options(item, writer, endian, args.clone())?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 impl<T: BinWrite + ?Sized> BinWrite for &T {
     type Args<'a> = T::Args<'a>;
 
@@ -160,6 +191,7 @@ impl<T: BinWrite + ?Sized> BinWrite for &T {
     }
 }
 
+#[cfg(not(feature = "heapless"))]
 impl<T: BinWrite + ?Sized + 'static> BinWrite for Box<T> {
     type Args<'a> = T::Args<'a>;
 

@@ -18,6 +18,7 @@ version.workspace = true
 array-init = "2.0.0"
 binrw_derive = { path = "../binrw_derive", version = "0.16.0-pre" }
 bytemuck = "1.0.0"
+heapless = { version = "0.8.0", optional = true }
 
 [dev-dependencies]
 modular-bitfield = "0.12.0"
@@ -27,6 +28,7 @@ trybuild = "1.0.89"
 default = ["std", "verbose-backtrace"]
 std = []
 verbose-backtrace = ["binrw_derive/verbose-backtrace"]
+heapless = ["dep:heapless"]
 
 [[test]]
 name = "derive"

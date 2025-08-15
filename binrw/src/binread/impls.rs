@@ -2,8 +2,10 @@ use crate::{
     io::{self, Read, Seek},
     BinRead, BinResult, Endian, Error, NamedArgs,
 };
-#[cfg(not(feature = "std"))]
+#[cfg(all(not(feature = "std"), not(feature = "heapless")))]
 use alloc::{boxed::Box, vec::Vec};
+#[cfg(all(not(feature = "std"), feature = "heapless"))]
+use heapless::Vec;
 use core::num::{
     NonZeroI128, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI8, NonZeroU128, NonZeroU16,
     NonZeroU32, NonZeroU64, NonZeroU8,
@@ -131,7 +133,25 @@ pub struct VecArgs<Inner: Clone> {
     pub inner: Inner,
 }
 
+#[cfg(not(feature = "heapless"))]
 impl<B> BinRead for Vec<B>
+where
+    B: BinRead + 'static,
+    for<'a> B::Args<'a>: Clone,
+{
+    type Args<'a> = VecArgs<B::Args<'a>>;
+
+    fn read_options<R: Read + Seek>(
+        reader: &mut R,
+        endian: Endian,
+        args: Self::Args<'_>,
+    ) -> BinResult<Self> {
+        crate::helpers::count(args.count)(reader, endian, args.inner)
+    }
+}
+
+#[cfg(feature = "heapless")]
+impl<B, const N: usize> BinRead for Vec<B, N>
 where
     B: BinRead + 'static,
     for<'a> B::Args<'a>: Clone,
@@ -198,6 +218,7 @@ impl BinRead for () {
     }
 }
 
+#[cfg(not(feature = "heapless"))]
 impl<T: BinRead> BinRead for Box<T> {
     type Args<'a> = T::Args<'a>;
 
